@@ -33,10 +33,11 @@ const HEAD_SNIPPET = [
 ].join('\n')
 const PUSH_UI_MARKER = 'offidia-push-ui'
 // 우하단 작은 알림 구독 버튼(선택 UI). src/* 를 건드리지 않고 호스팅 빌드에만 주입한다.
+// - 위치: 우하단 AI 채팅 버튼(.ai-fab: 40px, 데스크톱 inset-inline-end/bottom 18px · <=560px 12px) 바로 위에 8px 간격으로 띄워 겹치지 않게 둔다(inset-inline-end 라 RTL 도 대칭).
 // - http/https 에서만 표시, localStorage 로 숨김(×), 미지원/키 미설정 시 안내 문구
 // - 버튼 클릭 시에만 권한 요청(첫 방문에 팝업 없음)
 const PUSH_UI_SNIPPET = `<style id="offidia-push-style">
-#offidia-push-ui{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:2147483000;display:flex;align-items:center;gap:2px;font:13px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;background:rgba(255,255,255,.92);color:#191919;border:1px solid rgba(0,0,0,.14);border-radius:999px;padding:2px;box-shadow:0 2px 10px rgba(0,0,0,.12);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:.82;transition:opacity .15s}
+#offidia-push-ui{position:fixed;inset-inline-end:18px;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:2147483000;display:flex;align-items:center;gap:2px;font:13px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;background:rgba(255,255,255,.92);color:#191919;border:1px solid rgba(0,0,0,.14);border-radius:999px;padding:2px;box-shadow:0 2px 10px rgba(0,0,0,.12);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:.82;transition:opacity .15s}
 #offidia-push-ui[hidden]{display:none}
 #offidia-push-ui:hover,#offidia-push-ui:focus-within{opacity:1}
 #offidia-push-toggle{appearance:none;border:0;background:transparent;color:inherit;font:inherit;padding:7px 10px;border-radius:999px;cursor:pointer;white-space:nowrap}
@@ -44,8 +45,9 @@ const PUSH_UI_SNIPPET = `<style id="offidia-push-style">
 #offidia-push-toggle:disabled{opacity:.5;cursor:default}
 #offidia-push-close{appearance:none;border:0;background:transparent;color:inherit;font:15px/1 inherit;padding:7px 9px;border-radius:999px;cursor:pointer;opacity:.6}
 #offidia-push-close:hover{opacity:1}
-#offidia-push-note{position:fixed;right:12px;bottom:calc(52px + env(safe-area-inset-bottom,0px));z-index:2147483000;max-width:min(280px,calc(100vw - 24px));font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;background:#191919;color:#fff;border-radius:10px;padding:9px 11px;box-shadow:0 3px 12px rgba(0,0,0,.2)}
+#offidia-push-note{position:fixed;inset-inline-end:18px;bottom:calc(106px + env(safe-area-inset-bottom,0px));z-index:2147483000;max-width:min(280px,calc(100vw - 24px));font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;background:#191919;color:#fff;border-radius:10px;padding:9px 11px;box-shadow:0 3px 12px rgba(0,0,0,.2)}
 #offidia-push-note[hidden]{display:none}
+@media (max-width:560px){#offidia-push-ui{inset-inline-end:12px;bottom:calc(60px + env(safe-area-inset-bottom,0px))}#offidia-push-note{inset-inline-end:12px;bottom:calc(100px + env(safe-area-inset-bottom,0px))}}
 @media (prefers-color-scheme:dark){
 #offidia-push-ui{background:rgba(25,25,25,.92);color:#fff;border-color:rgba(255,255,255,.18);box-shadow:0 2px 10px rgba(0,0,0,.4)}
 #offidia-push-toggle.on{background:#fff;color:#191919}

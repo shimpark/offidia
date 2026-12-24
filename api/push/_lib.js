@@ -80,17 +80,29 @@ async function readJson(req) {
   return parseJsonText(Buffer.concat(chunks).toString('utf8'));
 }
 
+// Upstash 표준 이름을 먼저 쓰고, Vercel Marketplace 통합이 주입하는 KV_REST_API_* 를 대체 이름으로 받는다.
+const REDIS_URL_ENVS = ['UPSTASH_REDIS_REST_URL', 'KV_REST_API_URL'];
+const REDIS_TOKEN_ENVS = ['UPSTASH_REDIS_REST_TOKEN', 'KV_REST_API_TOKEN'];
+
+function firstEnv(keys) {
+  for (const key of keys) {
+    const value = String(process.env[key] || '').trim();
+    if (value) return value;
+  }
+  return '';
+}
+
 function redisConfig() {
-  const url = String(process.env.UPSTASH_REDIS_REST_URL || '').trim().replace(/\/+$/, '');
-  const token = String(process.env.UPSTASH_REDIS_REST_TOKEN || '').trim();
+  const url = firstEnv(REDIS_URL_ENVS).replace(/\/+$/, '');
+  const token = firstEnv(REDIS_TOKEN_ENVS);
   if (!url || !token) return null;
   return { url, token };
 }
 
 function missingRedisEnv() {
   const missing = [];
-  if (!String(process.env.UPSTASH_REDIS_REST_URL || '').trim()) missing.push('UPSTASH_REDIS_REST_URL');
-  if (!String(process.env.UPSTASH_REDIS_REST_TOKEN || '').trim()) missing.push('UPSTASH_REDIS_REST_TOKEN');
+  if (!firstEnv(REDIS_URL_ENVS)) missing.push('UPSTASH_REDIS_REST_URL (or KV_REST_API_URL)');
+  if (!firstEnv(REDIS_TOKEN_ENVS)) missing.push('UPSTASH_REDIS_REST_TOKEN (or KV_REST_API_TOKEN)');
   return missing;
 }
 
