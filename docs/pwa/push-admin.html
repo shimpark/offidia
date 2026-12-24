@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">
+<title>offidia 알림 발송</title>
+<style>
+  :root {
+    --bg: #f5f5f4;
+    --card: #ffffff;
+    --text: #191919;
+    --muted: #6b6b6b;
+    --line: #e3e3e1;
+    --accent: #191919;
+    --accent-text: #ffffff;
+    --ok: #0f7b45;
+    --warn: #8a5a00;
+    --err: #b3261e;
+    --field: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #111111;
+      --card: #1c1c1c;
+      --text: #f2f2f2;
+      --muted: #a3a3a3;
+      --line: #313131;
+      --accent: #f2f2f2;
+      --accent-text: #191919;
+      --ok: #6ee7a8;
+      --warn: #f0c36b;
+      --err: #ff8a80;
+      --field: #151515;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", "Malgun Gothic", sans-serif;
+    padding: 24px 16px calc(32px + env(safe-area-inset-bottom));
+    -webkit-text-size-adjust: 100%;
+  }
+  main { max-width: 560px; margin: 0 auto; }
+  header { margin-bottom: 16px; }
+  h1 { font-size: 22px; line-height: 1.3; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+  }
+  .field { display: block; margin-bottom: 14px; }
+  .label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  label, .label { font-size: 13px; font-weight: 600; }
+  .hint { color: var(--muted); font-size: 12px; }
+  .count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .count.over { color: var(--err); font-weight: 600; }
+  input[type="password"], input[type="text"], textarea {
+    width: 100%;
+    background: var(--field);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 10px 11px;
+    font: inherit;
+    outline: none;
+  }
+  textarea { min-height: 84px; resize: vertical; }
+  input:focus, textarea:focus { border-color: var(--muted); box-shadow: 0 0 0 3px color-mix(in srgb, var(--muted) 22%, transparent); }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .remember { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin: -4px 0 14px; }
+  .remember input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+  button.send {
+    width: 100%;
+    border: 0;
+    border-radius: 10px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font: inherit;
+    font-weight: 700;
+    padding: 12px 14px;
+    cursor: pointer;
+  }
+  button.send:disabled { opacity: 0.55; cursor: default; }
+  .message { margin-top: 14px; border-radius: 10px; padding: 10px 12px; font-size: 13px; display: none; }
+  .message.show { display: block; }
+  .message.error { background: color-mix(in srgb, var(--err) 12%, transparent); color: var(--err); }
+  .message.info { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--text); }
+  .result { margin-top: 16px; display: none; }
+  .result.show { display: block; }
+  .result h2 { font-size: 14px; margin: 0 0 10px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .stat { border: 1px solid var(--line); border-radius: 10px; padding: 10px 6px; text-align: center; }
+  .stat .num { font-size: 22px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .stat .name { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .stat.ok .num { color: var(--ok); }
+  .stat.warn .num { color: var(--warn); }
+  .stat.err .num { color: var(--err); }
+  footer { margin-top: 18px; display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); flex-wrap: wrap; }
+  footer a { color: inherit; }
+  @media (max-width: 420px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .row { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>offidia 알림 발송</h1>
+    <p class="sub">알림을 켠 모든 기기(iPhone 홈 화면 앱 · Android · 데스크톱)에 한 번에 보냅니다.</p>
+  </header>
+
+  <form class="card" id="form" autocomplete="off" novalidate>
+    <div class="field">
+      <div class="label-row">
+        <label for="token">관리자 토큰</label>
+        <span class="hint">PUSH_ADMIN_TOKEN</span>
+      </div>
+      <input type="password" id="token" name="token" required placeholder="Bearer 토큰 값을 입력" autocomplete="current-password">
+    </div>
+    <div class="remember">
+      <input type="checkbox" id="remember">
+      <label for="remember" style="font-weight:400">이 탭에서만 토큰 기억 (브라우저를 닫으면 지워집니다)</label>
+    </div>
+
+    <div class="field">
+      <div class="label-row">
+        <label for="title">제목 <span class="hint">(필수)</span></label>
+        <span class="count" id="title-count">0 / 80</span>
+      </div>
+      <input type="text" id="title" name="title" required maxlength="200" placeholder="예: 새 기능 공개">
+    </div>
+
+    <div class="field">
+      <div class="label-row">
+        <label for="body">본문</label>
+        <span class="count" id="body-count">0 / 240</span>
+      </div>
+      <textarea id="body" name="body" maxlength="600" placeholder="알림에 표시할 내용"></textarea>
+    </div>
+
+    <div class="row">
+      <div class="field">
+        <div class="label-row">
+          <label for="url">클릭 링크</label>
+          <span class="hint">같은 사이트 경로</span>
+        </div>
+        <input type="text" id="url" name="url" value="/" placeholder="/">
+      </div>
+      <div class="field">
+        <div class="label-row">
+          <label for="tag">태그 <span class="hint">(선택)</span></label>
+        </div>
+        <input type="text" id="tag" name="tag" maxlength="64" placeholder="예: notice-2026">
+      </div>
+    </div>
+
+    <button type="submit" class="send" id="send">발송</button>
+    <div class="message" id="message" role="alert"></div>
+
+    <div class="result" id="result" aria-live="polite">
+      <h2>발송 결과</h2>
+      <div class="stats">
+        <div class="stat"><div class="num" id="r-total">0</div><div class="name">전체</div></div>
+        <div class="stat ok"><div class="num" id="r-sent">0</div><div class="name">성공</div></div>
+        <div class="stat warn"><div class="num" id="r-removed">0</div><div class="name">만료 정리</div></div>
+        <div class="stat err"><div class="num" id="r-failed">0</div><div class="name">실패</div></div>
+      </div>
+    </div>
+  </form>
+
+  <footer>
+    <span><a href="./">← officia로 돌아가기</a></span>
+    <span>전송은 관리자 토큰으로 보호됩니다.</span>
+  </footer>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  var TOKEN_KEY = 'offidia:push-admin-token';
+  var $ = function (id) { return document.getElementById(id); };
+  var form = $('form');
+  var tokenEl = $('token');
+  var rememberEl = $('remember');
+  var titleEl = $('title');
+  var bodyEl = $('body');
+  var urlEl = $('url');
+  var tagEl = $('tag');
+  var sendBtn = $('send');
+  var messageEl = $('message');
+  var resultEl = $('result');
+
+  try {
+    var saved = sessionStorage.getItem(TOKEN_KEY);
+    if (saved) {
+      tokenEl.value = saved;
+      rememberEl.checked = true;
+    }
+  } catch (e) {}
+
+  function updateCount(input, out, max) {
+    var len = input.value.length;
+    out.textContent = len + ' / ' + max;
+    out.className = 'count' + (len > max ? ' over' : '');
+  }
+  function refreshCounts() {
+    updateCount(titleEl, $('title-count'), 80);
+    updateCount(bodyEl, $('body-count'), 240);
+  }
+  titleEl.addEventListener('input', refreshCounts);
+  bodyEl.addEventListener('input', refreshCounts);
+  refreshCounts();
+
+  function showMessage(text, kind) {
+    messageEl.textContent = text;
+    messageEl.className = 'message show ' + (kind || 'info');
+  }
+  function clearMessage() {
+    messageEl.textContent = '';
+    messageEl.className = 'message';
+  }
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    clearMessage();
+
+    var token = tokenEl.value.trim();
+    var title = titleEl.value.trim();
+    var text = bodyEl.value.trim();
+    var url = urlEl.value.trim() || '/';
+    var tag = tagEl.value.trim();
+
+    if (!token) { showMessage('관리자 토큰을 입력해 주세요.', 'error'); tokenEl.focus(); return; }
+    if (!title) { showMessage('제목을 입력해 주세요.', 'error'); titleEl.focus(); return; }
+    if (title.length > 80) { showMessage('제목은 80자 이하로 입력해 주세요.', 'error'); titleEl.focus(); return; }
+    if (text.length > 240) { showMessage('본문은 240자 이하로 입력해 주세요.', 'error'); bodyEl.focus(); return; }
+
+    try {
+      if (rememberEl.checked) sessionStorage.setItem(TOKEN_KEY, token);
+      else sessionStorage.removeItem(TOKEN_KEY);
+    } catch (e) {}
+
+    var payload = { title: title, body: text, url: url };
+    if (tag) payload.tag = tag;
+
+    sendBtn.disabled = true;
+    sendBtn.textContent = '보내는 중…';
+    resultEl.className = 'result';
+
+    fetch('api/push/broadcast', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + token
+      },
+      body: JSON.stringify(payload),
+      cache: 'no-store'
+    }).then(function (res) {
+      return res.text().then(function (raw) {
+        var data = null;
+        try { data = raw ? JSON.parse(raw) : {}; } catch (e) { data = null; }
+        if (!res.ok) {
+          var detail = data && data.error ? data.error : ('HTTP ' + res.status);
+          throw new Error(detail);
+        }
+        if (!data) throw new Error('서버 응답을 읽지 못했습니다.');
+        return data;
+      });
+    }).then(function (data) {
+      $('r-total').textContent = data.total || 0;
+      $('r-sent').textContent = data.sent || 0;
+      $('r-removed').textContent = data.removed || 0;
+      $('r-failed').textContent = data.failed || 0;
+      resultEl.className = 'result show';
+      if ((data.total || 0) === 0) {
+        showMessage('등록된 구독 기기가 없습니다. 기기에서 먼저 알림을 켜 주세요.', 'info');
+      } else if ((data.failed || 0) > 0) {
+        showMessage('일부 기기에 보내지 못했습니다. 실패 ' + data.failed + '건을 확인해 주세요.', 'error');
+      } else {
+        showMessage('발송했습니다.', 'info');
+      }
+    }).catch(function (err) {
+      showMessage('발송하지 못했습니다: ' + (err && err.message ? err.message : '알 수 없는 오류'), 'error');
+    }).then(function () {
+      sendBtn.disabled = false;
+      sendBtn.textContent = '발송';
+    });
+  });
+})();
+</script>
+</body>
+</html>
