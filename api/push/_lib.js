@@ -5,6 +5,9 @@
 const crypto = require('node:crypto');
 
 const SUBS_KEY = 'offidia:push:subs';
+// Hash: field = 구독 endpoint, value = 정규화된 수신 대상 ID(target).
+const TARGETS_KEY = 'offidia:push:endpoint_target';
+const TARGET_RE = /^[a-z0-9._@+-]{1,100}$/;
 const MAX_BODY_BYTES = 16 * 1024;
 
 // Web Push 서비스(브라우저 푸시 엔드포인트)로 허용하는 호스트.
@@ -184,11 +187,76 @@ function safeUrl(rawUrl, origin) {
   return path.startsWith('/') ? path : fallback;
 }
 
+// 수신 대상 식별자를 정규화한다. 반환값:
+//   문자열    → trim().toLowerCase() 한 유효 target
+//   null      → 미지정(전달되지 않음 · null · 빈 문자열/공백)
+//   undefined → 형식 오류(호출부에서 400)
+function normalizeTarget(raw) {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'string') return undefined;
+  const value = raw.trim().toLowerCase();
+  if (!value) return null;
+  return TARGET_RE.test(value) ? value : undefined;
+}
+
+// Upstash REST HGETALL 응답을 Map<endpoint, target> 으로 변환한다.
+// Upstash REST 는 보통 배열([field, value, ...])로 주지만 객체({ field: value })도 받는다.
+function parseTargetMap(result) {
+  const map = new Map();
+  if (Array.isArray(result)) {
+    for (let i = 0; i + 1 < result.length; i += 2) {
+      const field = result[i];
+      const value = result[i + 1];
+      if (typeof field === 'string' && field && typeof value === 'string' && value) {
+        map.set(field, value);
+      }
+    }
+    return map;
+  }
+  if (result && typeof result === 'object') {
+    for (const field of Object.keys(result)) {
+      const value = result[field];
+      if (field && typeof value === 'string' && value) map.set(field, value);
+    }
+  }
+  return map;
+}
+
 function timingSafeEqualStr(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string' || a.length === 0 || b.length === 0) return false;
   const ha = crypto.createHash('sha256').update(a, 'utf8').digest();
   const hb = crypto.createHash('sha256').update(b, 'utf8').digest();
   return crypto.timingSafeEqual(ha, hb);
+}
+
+function bearerToken(req) {
+  const headers = (req && req.headers) || {};
+  const raw = headers.authorization || headers.Authorization;
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (trimmed.length < 8) return '';
+  if (trimmed.slice(0, 6).toLowerCase() !== 'bearer') return '';
+  const rest = trimmed.slice(6);
+  // 'Bearer' 뒤에는 공백 문자가 하나 이상 있어야 한다(정규식 백트래킹 없이 검사).
+  const sep = rest.charAt(0);
+  if (!sep || sep.trim() !== '') return '';
+  return rest.trim();
+}
+
+// 관리자 API 공통 인증. 통과하면 true, 실패하면 503/401 JSON 을 보내고 false.
+// 기존 broadcast.js 와 동일한 응답({ error: 'PUSH_ADMIN_TOKEN not configured' } / { error: 'Unauthorized' })을 유지한다.
+function requireAdminToken(req, res) {
+  const expectedToken = String(process.env.PUSH_ADMIN_TOKEN || '').trim();
+  if (!expectedToken) {
+    sendJson(res, 503, { error: 'PUSH_ADMIN_TOKEN not configured' });
+    return false;
+  }
+  const providedToken = bearerToken(req);
+  if (!providedToken || !timingSafeEqualStr(providedToken, expectedToken)) {
+    sendJson(res, 401, { error: 'Unauthorized' });
+    return false;
+  }
+  return true;
 }
 
 function isValidSubscription(sub) {
@@ -242,6 +310,7 @@ function configureWebPush(webpush) {
 
 module.exports = {
   SUBS_KEY,
+  TARGETS_KEY,
   MAX_BODY_BYTES,
   sendJson,
   httpError,
@@ -253,6 +322,10 @@ module.exports = {
   isAllowedEndpoint,
   safeUrl,
   timingSafeEqualStr,
+  normalizeTarget,
+  parseTargetMap,
+  bearerToken,
+  requireAdminToken,
   isValidSubscription,
   normalizeSubscription,
   missingPushEnv,

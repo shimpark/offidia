@@ -1,14 +1,17 @@
 // /api/push/subscribe — POST 로 구독 등록, DELETE 로 해제.
 // 구독은 Upstash Redis Set(offidia:push:subs)에 JSON 문자열로 저장한다.
+// 선택 입력 target 은 Hash(offidia:push:endpoint_target: field=endpoint → value=target)에 매핑한다.
 'use strict';
 
 const {
   SUBS_KEY,
+  TARGETS_KEY,
   sendJson,
   sendError,
   readJson,
   redisCmd,
-  normalizeSubscription
+  normalizeSubscription,
+  normalizeTarget
 } = require('./_lib');
 
 function sameEndpoint(member, endpoint) {
@@ -31,6 +34,11 @@ async function handleSubscribe(req, res) {
   }
 
   const serialized = JSON.stringify(sub);
+  // target: 문자열 → 정규화된 대상, 빈 값/미전달 → null(익명 전체 구독), 그 외 → 400.
+  const target = normalizeTarget(body.target);
+  if (target === undefined) {
+    return sendJson(res, 400, { error: 'Invalid target identifier' });
+  }
 
   // 같은 endpoint 의 예전 항목(키가 바뀌었거나 형식이 다른 항목)은 지워 중복을 막는다.
   const members = await redisCmd(['SMEMBERS', SUBS_KEY]);
@@ -40,6 +48,12 @@ async function handleSubscribe(req, res) {
   if (stale.length > 0) await redisCmd(['SREM', SUBS_KEY, ...stale]);
 
   await redisCmd(['SADD', SUBS_KEY, serialized]);
+  if (target === null) {
+    // 익명 전체 구독으로 복귀: 남아 있던 대상 매핑을 해제한다(없으면 0).
+    await redisCmd(['HDEL', TARGETS_KEY, sub.endpoint]);
+  } else {
+    await redisCmd(['HSET', TARGETS_KEY, sub.endpoint, target]);
+  }
   return sendJson(res, 201, { ok: true });
 }
 
@@ -59,6 +73,8 @@ async function handleUnsubscribe(req, res) {
     const result = await redisCmd(['SREM', SUBS_KEY, ...matched]);
     removed = Number(result) || 0;
   }
+  // 구독 해제 시 대상 매핑도 함께 지운다(남아 있으면 orphan 이 된다).
+  await redisCmd(['HDEL', TARGETS_KEY, endpoint]);
   return sendJson(res, 200, { ok: true, removed });
 }
 
