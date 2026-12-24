@@ -51,8 +51,8 @@ jobs:
 
   # 실제 Google Drive로 저장을 끝까지 확인한다(tests/live/gdrive.js — 가짜 서버로는 CORS · 이어 올리기 주소를 못 본다).
   # 앱이 5MB를 넘어 저장마다 이어 올리기를 쓰므로, 이것이 깨지면 Google Drive 저장이 모두 실패한다.
-  # 앱 키 · 갱신 토큰은 저장소 secrets(OFFIDIA_GDRIVE_*)에 있다. 포크의 PR은 secrets를 받지 못하니 건너뛰고,
-  # 이 저장소의 실행에서 secrets가 없으면 실패한다(빠진 채로 조용히 넘어가지 않게). 만든 시험 파일은 끝나면 지운다.
+  # 앱 키 · 갱신 토큰은 저장소 secrets(OFFIDIA_GDRIVE_*)에 있다. 포크의 PR이나 secrets를 아직 넣지 않은
+  # 저장소(자체 배포본)에서는 secrets가 없으므로, 그때는 notice를 남기고 이 잡을 건너뛴다. 만든 시험 파일은 끝나면 지운다.
   gdrive-live:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -60,14 +60,14 @@ jobs:
       OFFIDIA_GDRIVE_CLIENT_ID: ${{ secrets.OFFIDIA_GDRIVE_CLIENT_ID }}
       OFFIDIA_GDRIVE_CLIENT_SECRET: ${{ secrets.OFFIDIA_GDRIVE_CLIENT_SECRET }}
       OFFIDIA_GDRIVE_REFRESH: ${{ secrets.OFFIDIA_GDRIVE_REFRESH }}
-      FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
     steps:
       - name: Check the Google Drive secrets
         id: keys
         run: |
           if [ -n "$OFFIDIA_GDRIVE_CLIENT_ID" ] && [ -n "$OFFIDIA_GDRIVE_CLIENT_SECRET" ] && [ -n "$OFFIDIA_GDRIVE_REFRESH" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if [ "$FORK_PR" = "true" ]; then echo "::notice::Pull request from a fork: no secrets, Google Drive live test skipped"; echo "run=false" >> "$GITHUB_OUTPUT"; exit 0; fi
-          echo "::error::OFFIDIA_GDRIVE_CLIENT_ID / OFFIDIA_GDRIVE_CLIENT_SECRET / OFFIDIA_GDRIVE_REFRESH secrets are missing"; exit 1
+          echo "::notice::OFFIDIA_GDRIVE_* secrets are not configured; skipping Google Drive live test"
+          echo "run=false" >> "$GITHUB_OUTPUT"
+          exit 0
       - uses: actions/checkout@v7
         if: steps.keys.outputs.run == 'true'
       - uses: actions/setup-node@v7
