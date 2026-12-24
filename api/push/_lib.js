@@ -233,8 +233,14 @@ function bearerToken(req) {
   const headers = (req && req.headers) || {};
   const raw = headers.authorization || headers.Authorization;
   if (typeof raw !== 'string') return '';
-  const m = /^Bearer\s+(.+)$/i.exec(raw.trim());
-  return m ? m[1].trim() : '';
+  const trimmed = raw.trim();
+  if (trimmed.length < 8) return '';
+  if (trimmed.slice(0, 6).toLowerCase() !== 'bearer') return '';
+  const rest = trimmed.slice(6);
+  // 'Bearer' 뒤에는 공백 문자가 하나 이상 있어야 한다(정규식 백트래킹 없이 검사).
+  const sep = rest.charAt(0);
+  if (!sep || sep.trim() !== '') return '';
+  return rest.trim();
 }
 
 // 관리자 API 공통 인증. 통과하면 true, 실패하면 503/401 JSON 을 보내고 false.
