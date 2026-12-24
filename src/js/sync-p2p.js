@@ -28,7 +28,7 @@ const P2P_CHUNK = 48000 // 데이터 채널 메시지 하나의 글자 수(넘�
 const P2P_ROOM_KEY = () => 'offidia:p2p-room:' + S.doc.docId // { code, on }
 const P2P_DEV_KEY = 'offidia:p2p-device'
 const P2P_RELAY_KEY = 'offidia:p2p-relays'
-const P2P_WEB = 'https://cr545l.github.io/offidia/' // 공식 페이지: 로컬 파일 · 앱에서 낸 공유 링크가 여는 곳(p2pLink)
+const P2P_WEB = 'https://offidia.vercel.app/' // 공식 페이지: 로컬 파일 · 앱에서 낸 공유 링크가 여는 곳(p2pLink)
 const P2P = {
   code: '', sig: null, me: '', dev: '', joined: false, peers: new Map(), state: 'off', err: '', timer: 0, lastInput: 0, snap: null,
   skip: new Set(), // 이번에 잇지 않기로 한 세션(다른 문서 · 암호를 넣지 않음): 다시 알려 와도 무시한다(15초마다 다시 묻지 않게)

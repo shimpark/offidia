@@ -7,7 +7,7 @@
 // 창은 .modal-back 이라 전역 단축키가 쉬고, 위에 뜬 대화상자 · 메뉴 · 팝오버가 Esc 를 먼저 받는다.
 const ST = { last: 'prefs', cur: null } // cur: 떠 있는 창 { back, st(창 상태), show(분류), close(), paint() }
 const ST_SOURCE = 'https://github.com/' + UPDATE_REPO
-const ST_PRIVACY = 'https://cr545l.github.io/offidia/privacy.html'
+const ST_PRIVACY = 'https://offidia.vercel.app/privacy.html'
 /** 분류 목록. 그릴 때마다 지금 값으로 다시 만든다. { group } 은 왼쪽의 묶음 이름, 나머지는 분류 { id, icon, name, sub, secs, foot? }.
  *  st: 창이 떠 있는 동안 이어지는 상태(다시 그려도 남아야 하는 칸을 둔다) */
 function stPages(repaint, st) {

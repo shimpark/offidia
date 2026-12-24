@@ -27,7 +27,7 @@
 //   - 받지 못하면 릴리즈 페이지에서 내려받은 offidia.html 을 골라(새 버전 파일 직접 고르기…) 같은 방법으로 바꾼다.
 //     새 버전이 있을 때는 이 길을 단추 줄이 아니라 아래 안내 줄의 링크로 둔다([적용]과 같은 일로 보이지 않게).
 // · Android 앱(mobile/): 편집기가 APK 안에 들어 있어 바꿀 HTML 파일이 없다. 앱의 업데이트는 새 앱을 설치하는 일이다(아래 "Android 앱").
-const UPDATE_REPO = 'cr545l/offidia' // GitHub 저장소(소유자/이름). Publish 도 이 줄을 읽어 릴리즈할 곳을 정한다
+const UPDATE_REPO = 'shimpark/offidia' // GitHub 저장소(소유자/이름). Publish 도 이 줄을 읽어 릴리즈할 곳을 정한다
 const UPDATE_KEY = 'offidia:update:' + UPDATE_REPO // 마지막 확인 { at, tag, version, name, notes, url, published, size, apk } · 릴리즈가 없으면 { at, none: true }
 const UPDATE_AUTO_KEY = 'offidia:update-auto' // true | false. 없으면 켜짐(자동화 브라우저는 꺼짐)
 const UPDATE_EVERY = 12 * 3600e3 // 자동 확인 간격
