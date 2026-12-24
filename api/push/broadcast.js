@@ -1,17 +1,23 @@
-// POST /api/push/broadcast — 관리자 토큰으로 전체 구독 기기에 Web Push 를 보낸다.
+// POST /api/push/broadcast — 관리자 토큰으로 Web Push 를 보낸다.
 // Authorization: Bearer <PUSH_ADMIN_TOKEN> 이 필요하다.
-// 404/410 응답(만료 구독)은 Redis 에서 자동 삭제하고 { total, sent, removed, failed } 를 돌려준다.
+// 본문에 target(문자열) 또는 targets(문자열 배열, 최대 100개)가 있으면
+// offidia:push:endpoint_target 매핑과 일치하는 구독에만 발송한다. 둘 다 없으면 전체 발송(기존과 동일).
+// 404/410 응답(만료 구독)은 subs 와 endpoint_target 양쪽에서 자동 삭제하고
+// { mode, total, sent, removed, failed } 를 돌려준다.
 'use strict';
 
 const webpush = require('web-push');
 const {
   SUBS_KEY,
+  TARGETS_KEY,
   sendJson,
   sendError,
   readJson,
   redisCmd,
   safeUrl,
-  timingSafeEqualStr,
+  normalizeTarget,
+  parseTargetMap,
+  requireAdminToken,
   isValidSubscription,
   missingPushEnv,
   missingRedisEnv,
@@ -21,6 +27,7 @@ const {
 
 const DEFAULT_ORIGIN = 'https://offidia.vercel.app';
 const BATCH_SIZE = 20;
+const MAX_TARGETS = 100;
 
 function requestOrigin(req) {
   const headers = (req && req.headers) || {};
@@ -35,14 +42,6 @@ function requestOrigin(req) {
   } catch (e) {
     return DEFAULT_ORIGIN;
   }
-}
-
-function bearerToken(req) {
-  const headers = (req && req.headers) || {};
-  const raw = headers.authorization || headers.Authorization;
-  if (typeof raw !== 'string') return '';
-  const m = /^Bearer\s+(.+)$/i.exec(raw.trim());
-  return m ? m[1].trim() : '';
 }
 
 function validateMessage(body, origin) {
@@ -74,6 +73,40 @@ function validateMessage(body, origin) {
   return { errors, title, body: text, url, tag };
 }
 
+// 선택 필드 target(문자열) · targets(문자열 배열) 를 검증하고 중복 없는 대상 목록으로 만든다.
+// 지정된 키가 하나도 없으면 { targeted: false, targets: [] } → 전체 발송.
+function validateTargets(body) {
+  const errors = [];
+  const targets = new Set();
+  const hasTarget = body.target !== undefined && body.target !== null;
+  const hasTargets = body.targets !== undefined && body.targets !== null;
+  if (!hasTarget && !hasTargets) return { errors, targeted: false, targets: [] };
+
+  if (hasTarget) {
+    const target = normalizeTarget(body.target);
+    // 발송 대상 지정에서 빈 문자열은 실수로 전체 발송이 되지 않도록 400 으로 거부한다.
+    if (!target) errors.push('Invalid target identifier');
+    else targets.add(target);
+  }
+  if (hasTargets) {
+    if (!Array.isArray(body.targets)) {
+      errors.push('targets must be an array of strings');
+    } else if (body.targets.length > MAX_TARGETS) {
+      errors.push(`targets must be at most ${MAX_TARGETS} items`);
+    } else {
+      for (const raw of body.targets) {
+        const target = normalizeTarget(raw);
+        if (!target) {
+          errors.push('Invalid target identifier');
+          break;
+        }
+        targets.add(target);
+      }
+    }
+  }
+  return { errors, targeted: true, targets: [...targets] };
+}
+
 module.exports = async function handler(req, res) {
   try {
     if (req.method !== 'POST') {
@@ -81,19 +114,14 @@ module.exports = async function handler(req, res) {
       return sendJson(res, 405, { error: 'Method not allowed' });
     }
 
-    const expectedToken = String(process.env.PUSH_ADMIN_TOKEN || '').trim();
-    if (!expectedToken) {
-      return sendJson(res, 503, { error: 'PUSH_ADMIN_TOKEN not configured' });
-    }
-    const providedToken = bearerToken(req);
-    if (!providedToken || !timingSafeEqualStr(providedToken, expectedToken)) {
-      return sendJson(res, 401, { error: 'Unauthorized' });
-    }
+    if (!requireAdminToken(req, res)) return;
 
     const body = await readJson(req);
     const message = validateMessage(body, requestOrigin(req));
-    if (message.errors.length > 0) {
-      return sendJson(res, 400, { error: message.errors.join('; '), errors: message.errors });
+    const targetSpec = validateTargets(body);
+    const errors = message.errors.concat(targetSpec.errors);
+    if (errors.length > 0) {
+      return sendJson(res, 400, { error: errors.join('; '), errors });
     }
 
     if (missingRedisEnv().length > 0) {
@@ -110,6 +138,25 @@ module.exports = async function handler(req, res) {
 
     const membersRaw = await redisCmd(['SMEMBERS', SUBS_KEY]);
     const members = (Array.isArray(membersRaw) ? membersRaw : []).filter((m) => typeof m === 'string');
+    const mode = targetSpec.targeted ? 'targeted' : 'all';
+    let recipients = members;
+    if (mode === 'targeted') {
+      const targetMap = parseTargetMap(await redisCmd(['HGETALL', TARGETS_KEY]));
+      const wanted = new Set(targetSpec.targets);
+      const allowedEndpoints = new Set();
+      for (const [endpoint, target] of targetMap) {
+        if (wanted.has(target)) allowedEndpoints.add(endpoint);
+      }
+      recipients = members.filter((member) => {
+        try {
+          const parsed = JSON.parse(member);
+          return !!(parsed && typeof parsed.endpoint === 'string' && allowedEndpoints.has(parsed.endpoint));
+        } catch (e) {
+          return false;
+        }
+      });
+    }
+
     const payload = JSON.stringify({
       title: message.title,
       body: message.body,
@@ -120,6 +167,7 @@ module.exports = async function handler(req, res) {
     let sent = 0;
     let failed = 0;
     const expired = [];
+    const expiredEndpoints = new Set();
 
     async function sendOne(member) {
       let sub;
@@ -142,13 +190,17 @@ module.exports = async function handler(req, res) {
         sent++;
       } catch (err) {
         const status = err && (err.statusCode || err.status);
-        if (status === 404 || status === 410) expired.push(member);
-        else failed++;
+        if (status === 404 || status === 410) {
+          expired.push(member);
+          expiredEndpoints.add(sub.endpoint);
+        } else {
+          failed++;
+        }
       }
     }
 
-    for (let i = 0; i < members.length; i += BATCH_SIZE) {
-      await Promise.all(members.slice(i, i + BATCH_SIZE).map(sendOne));
+    for (let i = 0; i < recipients.length; i += BATCH_SIZE) {
+      await Promise.all(recipients.slice(i, i + BATCH_SIZE).map(sendOne));
     }
 
     let removed = 0;
@@ -161,9 +213,15 @@ module.exports = async function handler(req, res) {
         console.error('failed to remove expired subscriptions:', e && e.message ? e.message : e);
         failed += expired.length;
       }
+      try {
+        // 만료된 endpoint 의 대상 매핑도 함께 지운다(양쪽 동시 정리).
+        await redisCmd(['HDEL', TARGETS_KEY, ...expiredEndpoints]);
+      } catch (e) {
+        console.error('failed to remove expired endpoint targets:', e && e.message ? e.message : e);
+      }
     }
 
-    return sendJson(res, 200, { total: members.length, sent, removed, failed });
+    return sendJson(res, 200, { mode, total: recipients.length, sent, removed, failed });
   } catch (err) {
     return sendError(res, err);
   }

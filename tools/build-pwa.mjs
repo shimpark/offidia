@@ -45,17 +45,50 @@ const PUSH_UI_SNIPPET = `<style id="offidia-push-style">
 #offidia-push-toggle:disabled{opacity:.5;cursor:default}
 #offidia-push-close{appearance:none;border:0;background:transparent;color:inherit;font:15px/1 inherit;padding:7px 9px;border-radius:999px;cursor:pointer;opacity:.6}
 #offidia-push-close:hover{opacity:1}
+#offidia-push-gear{appearance:none;border:0;background:transparent;color:inherit;font:13px/1 inherit;padding:7px 8px;border-radius:999px;cursor:pointer;opacity:.75}
+#offidia-push-gear:hover{opacity:1}
+#offidia-push-gear[hidden]{display:none}
+#offidia-push-target{position:fixed;inset-inline-end:18px;bottom:calc(104px + env(safe-area-inset-bottom,0px));z-index:2147483000;width:min(280px,calc(100vw - 24px));box-sizing:border-box;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;background:#fff;color:#191919;border:1px solid rgba(0,0,0,.14);border-radius:14px;padding:12px;box-shadow:0 6px 24px rgba(0,0,0,.18)}
+#offidia-push-target[hidden]{display:none}
+#offidia-push-target label{display:block;font-weight:600;margin-bottom:6px}
+#offidia-push-target .offidia-push-target-hint{color:#6b6b6b;font-size:11px;line-height:1.35;margin:6px 0 8px}
+#offidia-push-target input{width:100%;box-sizing:border-box;font:13px/1.3 inherit;color:#191919;background:#fff;border:1px solid rgba(0,0,0,.2);border-radius:8px;padding:8px 9px;outline:none}
+#offidia-push-target input:focus{border-color:#191919}
+#offidia-push-target-status{min-height:16px;font-size:12px;color:#6b6b6b;margin:6px 0}
+#offidia-push-target-status.err{color:#b3261e}
+#offidia-push-target .offidia-push-target-actions{display:flex;gap:6px}
+#offidia-push-target button{appearance:none;border:1px solid rgba(0,0,0,.16);background:transparent;color:inherit;font:13px/1.2 inherit;padding:7px 10px;border-radius:8px;cursor:pointer}
+#offidia-push-target #offidia-push-target-save{background:#191919;color:#fff;border-color:#191919;font-weight:600}
+#offidia-push-target button:disabled{opacity:.5;cursor:default}
 #offidia-push-note{position:fixed;inset-inline-end:18px;bottom:calc(106px + env(safe-area-inset-bottom,0px));z-index:2147483000;max-width:min(280px,calc(100vw - 24px));font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;background:#191919;color:#fff;border-radius:10px;padding:9px 11px;box-shadow:0 3px 12px rgba(0,0,0,.2)}
 #offidia-push-note[hidden]{display:none}
-@media (max-width:560px){#offidia-push-ui{inset-inline-end:12px;bottom:calc(60px + env(safe-area-inset-bottom,0px))}#offidia-push-note{inset-inline-end:12px;bottom:calc(100px + env(safe-area-inset-bottom,0px))}}
+@media (max-width:560px){#offidia-push-ui{inset-inline-end:12px;bottom:calc(60px + env(safe-area-inset-bottom,0px))}#offidia-push-target{inset-inline-end:12px;bottom:calc(98px + env(safe-area-inset-bottom,0px))}#offidia-push-note{inset-inline-end:12px;bottom:calc(100px + env(safe-area-inset-bottom,0px))}}
 @media (prefers-color-scheme:dark){
 #offidia-push-ui{background:rgba(25,25,25,.92);color:#fff;border-color:rgba(255,255,255,.18);box-shadow:0 2px 10px rgba(0,0,0,.4)}
 #offidia-push-toggle.on{background:#fff;color:#191919}
+#offidia-push-target{background:#191919;color:#fff;border-color:rgba(255,255,255,.18);box-shadow:0 6px 24px rgba(0,0,0,.5)}
+#offidia-push-target .offidia-push-target-hint,#offidia-push-target-status{color:#a3a3a3}
+#offidia-push-target-status.err{color:#ff8a80}
+#offidia-push-target input{background:#151515;color:#fff;border-color:rgba(255,255,255,.24)}
+#offidia-push-target input:focus{border-color:#fff}
+#offidia-push-target button{border-color:rgba(255,255,255,.24)}
+#offidia-push-target #offidia-push-target-save{background:#fff;color:#191919;border-color:#fff}
 #offidia-push-note{background:#fff;color:#191919}
 }
 </style>
 <div id="offidia-push-ui" hidden>
-<button type="button" id="offidia-push-toggle" aria-pressed="false">🔔 알림 켜기</button><button type="button" id="offidia-push-close" title="숨기기" aria-label="알림 버튼 숨기기">×</button>
+<button type="button" id="offidia-push-toggle" aria-pressed="false">🔔 알림 켜기</button><button type="button" id="offidia-push-gear" title="수신 대상 설정" aria-label="수신 대상 설정" hidden>⚙</button><button type="button" id="offidia-push-close" title="숨기기" aria-label="알림 버튼 숨기기">×</button>
+</div>
+<div id="offidia-push-target" hidden>
+<label for="offidia-push-target-input">수신 대상 ID <span style="font-weight:400">(선택)</span></label>
+<input type="text" id="offidia-push-target-input" maxlength="100" placeholder="닉네임·이메일·코드" autocomplete="off" autocapitalize="off" spellcheck="false">
+<div class="offidia-push-target-hint">비워 두면 모든 알림을 받습니다. 발송자가 지정한 대상 ID와 같아야 특정 알림을 받습니다. 영문 소문자·숫자·. _ @ + - (최대 100자)</div>
+<div id="offidia-push-target-status" role="status"></div>
+<div class="offidia-push-target-actions">
+<button type="button" id="offidia-push-target-save">저장</button>
+<button type="button" id="offidia-push-target-clear">비우기</button>
+<button type="button" id="offidia-push-target-close">닫기</button>
+</div>
 </div>
 <div id="offidia-push-note" role="status" hidden></div>
 <script>
@@ -69,7 +102,16 @@ const PUSH_UI_SNIPPET = `<style id="offidia-push-style">
   box.hidden=false;
   var btn=document.getElementById('offidia-push-toggle');
   var closeBtn=document.getElementById('offidia-push-close');
+  var gearBtn=document.getElementById('offidia-push-gear');
   var note=document.getElementById('offidia-push-note');
+  var targetBox=document.getElementById('offidia-push-target');
+  var targetInput=document.getElementById('offidia-push-target-input');
+  var targetStatus=document.getElementById('offidia-push-target-status');
+  var targetSave=document.getElementById('offidia-push-target-save');
+  var targetClear=document.getElementById('offidia-push-target-clear');
+  var targetClose=document.getElementById('offidia-push-target-close');
+  var TARGET_KEY='offidia:push-target';
+  var TARGET_RE=/^[a-z0-9._@+-]{1,100}$/;
   var noteTimer=0;
   function say(msg,ms){
     note.textContent=msg;
@@ -84,6 +126,63 @@ const PUSH_UI_SNIPPET = `<style id="offidia-push-style">
     btn.textContent=on?'🔔 알림 켜짐':'🔔 알림 켜기';
     btn.className=on?'on':'';
     btn.setAttribute('aria-pressed',on?'true':'false');
+    gearBtn.hidden=!on;
+    if(!on) closeTargetBox();
+  }
+  function readTarget(){
+    try{ return (localStorage.getItem(TARGET_KEY)||'').trim(); }catch(e){ return ''; }
+  }
+  function writeTarget(value){
+    try{ if(value) localStorage.setItem(TARGET_KEY,value); else localStorage.removeItem(TARGET_KEY); }catch(e){}
+  }
+  function sayTarget(msg,isErr){
+    targetStatus.textContent=msg||'';
+    targetStatus.className=isErr?'err':'';
+  }
+  function openTargetBox(){
+    note.hidden=true;
+    targetInput.value=readTarget();
+    sayTarget('');
+    targetBox.hidden=false;
+    try{ targetInput.focus(); }catch(e){}
+  }
+  function closeTargetBox(){
+    targetBox.hidden=true;
+    sayTarget('');
+  }
+  function currentSubscription(){
+    return navigator.serviceWorker.ready.then(function(reg){
+      if(!reg||!reg.pushManager) throw new Error('서비스 워커가 준비되지 않았습니다.');
+      return reg.pushManager.getSubscription();
+    });
+  }
+  function saveTargetValue(raw){
+    var normalized=String(raw||'').trim().toLowerCase();
+    if(normalized && !TARGET_RE.test(normalized)){
+      sayTarget('대상 ID 형식이 올바르지 않습니다. 영문 소문자·숫자·. _ @ + - (최대 100자)',true);
+      return;
+    }
+    targetSave.disabled=true;
+    targetClear.disabled=true;
+    sayTarget('저장하는 중…');
+    currentSubscription().then(function(sub){
+      if(!sub) throw new Error('먼저 알림을 켜 주세요.');
+      var json=sub.toJSON();
+      var payload={endpoint:json.endpoint,keys:{p256dh:json.keys.p256dh,auth:json.keys.auth}};
+      if(normalized) payload.target=normalized;
+      return postJson('api/push/subscribe','POST',payload).then(function(res){
+        if(!res.ok){
+          return res.json().catch(function(){ return {}; }).then(function(data){
+            throw new Error(data&&data.error?data.error:('HTTP '+res.status));
+          });
+        }
+        writeTarget(normalized);
+        targetInput.value=normalized;
+        sayTarget(normalized?('수신 대상 ID를 "'+normalized+'" 로 저장했습니다.'):'수신 대상 ID를 비웠습니다. 모든 알림을 받습니다.');
+      });
+    }).catch(function(err){
+      sayTarget(err&&err.message?err.message:'저장하지 못했습니다.',true);
+    }).then(function(){ targetSave.disabled=false; targetClear.disabled=false; });
   }
   function toUint8(base64){
     var padding='='.repeat((4-base64.length%4)%4);
@@ -100,6 +199,16 @@ const PUSH_UI_SNIPPET = `<style id="offidia-push-style">
     try{ localStorage.setItem(HIDE_KEY,'1'); }catch(e){}
     box.hidden=true;
     note.hidden=true;
+    closeTargetBox();
+  });
+  gearBtn.addEventListener('click',function(){
+    if(targetBox.hidden) openTargetBox(); else closeTargetBox();
+  });
+  targetClose.addEventListener('click',closeTargetBox);
+  targetSave.addEventListener('click',function(){ saveTargetValue(targetInput.value); });
+  targetClear.addEventListener('click',function(){ targetInput.value=''; saveTargetValue(''); });
+  targetInput.addEventListener('keydown',function(ev){
+    if(ev.key==='Enter'){ ev.preventDefault(); saveTargetValue(targetInput.value); }
   });
   btn.addEventListener('click',function(){
     if(btn.disabled) return;
@@ -151,17 +260,20 @@ const PUSH_UI_SNIPPET = `<style id="offidia-push-style">
           });
         }).then(function(sub){
           var json=sub.toJSON();
-          return postJson('api/push/subscribe','POST',{
+          var subscribeBody={
             endpoint:json.endpoint,
             keys:{p256dh:json.keys.p256dh,auth:json.keys.auth}
-          }).then(function(res){
+          };
+          var savedTarget=readTarget();
+          if(savedTarget) subscribeBody.target=savedTarget;
+          return postJson('api/push/subscribe','POST',subscribeBody).then(function(res){
             if(!res.ok){
               return sub.unsubscribe().catch(function(){}).then(function(){
                 throw new Error('알림 등록에 실패했습니다. ('+res.status+')');
               });
             }
             setState(true);
-            say('알림이 켜졌습니다.');
+            say(savedTarget?('알림이 켜졌습니다. 수신 대상: '+savedTarget):'알림이 켜졌습니다.');
           });
         });
       })
