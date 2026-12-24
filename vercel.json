@@ -1,6 +1,6 @@
 {
   "framework": null,
-  "installCommand": "echo 'No runtime dependencies'",
+  "installCommand": "npm install --omit=dev --no-audit --no-fund",
   "buildCommand": "mkdir -p _site && node tools/build.mjs --reset-doc --out _site/index.html && cp docs/privacy.html docs/onedrive-callback.html _site/ && node tools/build-pwa.mjs",
   "outputDirectory": "_site"
 }

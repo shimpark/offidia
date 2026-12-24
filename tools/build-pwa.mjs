@@ -5,8 +5,9 @@
 //
 // 1. _site/index.html 의 viewport 메타에 viewport-fit=cover 를 더하고(한 번만),
 //    </head> 앞에 매니페스트 · Apple 아이콘/앱 메타 · 테마 색 · SW 등록 스크립트를 한 번만 넣는다.
+//    </body> 앞에는 알림 켜기/끄기 플로팅 버튼(Web Push 구독 UI)을 한 번만 넣는다(http/https 에서만 노출).
 // 2. 주입을 마친 _site/index.html 의 sha256 앞 12자로 sw.js 캐시 이름(__BUILD_HASH__)을 바꾼다.
-// 3. docs/pwa/* 를 _site/ 로 복사한다(sw.js 는 치환해서 기록).
+// 3. docs/pwa/* 를 _site/ 로 복사한다(sw.js 는 치환해서 기록, push-admin.html 포함).
 // 되풀이해서 돌려도 같은 결과다(idempotent).
 import fs from 'node:fs'
 import path from 'node:path'
@@ -30,6 +31,153 @@ const HEAD_SNIPPET = [
   '<meta name="theme-color" content="#191919" media="(prefers-color-scheme: dark)">',
   "<script>if((location.protocol==='https:'||location.protocol==='http:')&&'serviceWorker'in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').catch(function(){});});}</script>"
 ].join('\n')
+const PUSH_UI_MARKER = 'offidia-push-ui'
+// 우하단 작은 알림 구독 버튼(선택 UI). src/* 를 건드리지 않고 호스팅 빌드에만 주입한다.
+// - http/https 에서만 표시, localStorage 로 숨김(×), 미지원/키 미설정 시 안내 문구
+// - 버튼 클릭 시에만 권한 요청(첫 방문에 팝업 없음)
+const PUSH_UI_SNIPPET = `<style id="offidia-push-style">
+#offidia-push-ui{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:2147483000;display:flex;align-items:center;gap:2px;font:13px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;background:rgba(255,255,255,.92);color:#191919;border:1px solid rgba(0,0,0,.14);border-radius:999px;padding:2px;box-shadow:0 2px 10px rgba(0,0,0,.12);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);opacity:.82;transition:opacity .15s}
+#offidia-push-ui[hidden]{display:none}
+#offidia-push-ui:hover,#offidia-push-ui:focus-within{opacity:1}
+#offidia-push-toggle{appearance:none;border:0;background:transparent;color:inherit;font:inherit;padding:7px 10px;border-radius:999px;cursor:pointer;white-space:nowrap}
+#offidia-push-toggle.on{background:#191919;color:#fff}
+#offidia-push-toggle:disabled{opacity:.5;cursor:default}
+#offidia-push-close{appearance:none;border:0;background:transparent;color:inherit;font:15px/1 inherit;padding:7px 9px;border-radius:999px;cursor:pointer;opacity:.6}
+#offidia-push-close:hover{opacity:1}
+#offidia-push-note{position:fixed;right:12px;bottom:calc(52px + env(safe-area-inset-bottom,0px));z-index:2147483000;max-width:min(280px,calc(100vw - 24px));font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;background:#191919;color:#fff;border-radius:10px;padding:9px 11px;box-shadow:0 3px 12px rgba(0,0,0,.2)}
+#offidia-push-note[hidden]{display:none}
+@media (prefers-color-scheme:dark){
+#offidia-push-ui{background:rgba(25,25,25,.92);color:#fff;border-color:rgba(255,255,255,.18);box-shadow:0 2px 10px rgba(0,0,0,.4)}
+#offidia-push-toggle.on{background:#fff;color:#191919}
+#offidia-push-note{background:#fff;color:#191919}
+}
+</style>
+<div id="offidia-push-ui" hidden>
+<button type="button" id="offidia-push-toggle" aria-pressed="false">🔔 알림 켜기</button><button type="button" id="offidia-push-close" title="숨기기" aria-label="알림 버튼 숨기기">×</button>
+</div>
+<div id="offidia-push-note" role="status" hidden></div>
+<script>
+(function(){
+  'use strict';
+  var box=document.getElementById('offidia-push-ui');
+  if(!box) return;
+  if(!(location.protocol==='https:'||location.protocol==='http:')) return;
+  var HIDE_KEY='offidia:push-ui-hidden';
+  try{ if(localStorage.getItem(HIDE_KEY)==='1') return; }catch(e){}
+  box.hidden=false;
+  var btn=document.getElementById('offidia-push-toggle');
+  var closeBtn=document.getElementById('offidia-push-close');
+  var note=document.getElementById('offidia-push-note');
+  var noteTimer=0;
+  function say(msg,ms){
+    note.textContent=msg;
+    note.hidden=false;
+    clearTimeout(noteTimer);
+    noteTimer=setTimeout(function(){ note.hidden=true; },ms||5000);
+  }
+  function supported(){
+    return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  }
+  function setState(on){
+    btn.textContent=on?'🔔 알림 켜짐':'🔔 알림 켜기';
+    btn.className=on?'on':'';
+    btn.setAttribute('aria-pressed',on?'true':'false');
+  }
+  function toUint8(base64){
+    var padding='='.repeat((4-base64.length%4)%4);
+    var normalized=(base64+padding).replace(/-/g,'+').replace(/_/g,'/');
+    var raw=atob(normalized);
+    var out=new Uint8Array(raw.length);
+    for(var i=0;i<raw.length;i++) out[i]=raw.charCodeAt(i);
+    return out;
+  }
+  function postJson(url,method,body){
+    return fetch(url,{method:method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});
+  }
+  closeBtn.addEventListener('click',function(){
+    try{ localStorage.setItem(HIDE_KEY,'1'); }catch(e){}
+    box.hidden=true;
+    note.hidden=true;
+  });
+  btn.addEventListener('click',function(){
+    if(btn.disabled) return;
+    if(!supported()){
+      say('이 환경에서는 알림을 켤 수 없습니다. iPhone은 홈 화면에 추가한 앱에서만 알림을 지원합니다.',7000);
+      return;
+    }
+    // 권한 요청은 사용자 클릭 처리 안에서 바로 시작해야 한다(iOS Safari 제스처 요구).
+    var permissionPromise=null;
+    if(Notification.permission==='default'){
+      try{ permissionPromise=Notification.requestPermission(); }
+      catch(e){ permissionPromise=Promise.resolve(Notification.permission); }
+    }
+    btn.disabled=true;
+    var reg=null;
+    Promise.resolve()
+      .then(function(){
+        return navigator.serviceWorker.ready.catch(function(){
+          return navigator.serviceWorker.register('./sw.js').then(function(){ return navigator.serviceWorker.ready; });
+        });
+      })
+      .then(function(readyReg){
+        reg=readyReg;
+        if(!reg||!reg.pushManager) throw new Error('서비스 워커가 준비되지 않았습니다.');
+        return reg.pushManager.getSubscription();
+      })
+      .then(function(existing){
+        if(existing){
+          var endpoint=existing.endpoint;
+          return existing.unsubscribe().then(function(){
+            return postJson('api/push/subscribe','DELETE',{endpoint:endpoint}).catch(function(){});
+          }).then(function(){
+            setState(false);
+            say('이 기기에서 알림을 껐습니다.');
+          });
+        }
+        return fetch('api/push/public-key',{cache:'no-store'}).then(function(res){
+          if(res.status===503){
+            throw new Error('알림 발송이 아직 설정되지 않았습니다. (서버 VAPID 환경변수 필요)');
+          }
+          if(!res.ok) throw new Error('알림 설정을 확인하지 못했습니다. ('+res.status+')');
+          return res.json();
+        }).then(function(info){
+          if(!info||!info.publicKey) throw new Error('알림 공개키가 비어 있습니다.');
+          var ask=permissionPromise||Promise.resolve(Notification.permission);
+          return ask.then(function(result){
+            if(result!=='granted') throw new Error('알림 권한이 필요합니다. 브라우저 설정에서 알림을 허용해 주세요.');
+            return reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:toUint8(info.publicKey)});
+          });
+        }).then(function(sub){
+          var json=sub.toJSON();
+          return postJson('api/push/subscribe','POST',{
+            endpoint:json.endpoint,
+            keys:{p256dh:json.keys.p256dh,auth:json.keys.auth}
+          }).then(function(res){
+            if(!res.ok){
+              return sub.unsubscribe().catch(function(){}).then(function(){
+                throw new Error('알림 등록에 실패했습니다. ('+res.status+')');
+              });
+            }
+            setState(true);
+            say('알림이 켜졌습니다.');
+          });
+        });
+      })
+      .catch(function(err){
+        say(err&&err.message?err.message:'알림 설정 중 문제가 생겼습니다.',7000);
+      })
+      .then(function(){ btn.disabled=false; });
+  });
+  if(supported()&&navigator.serviceWorker){
+    navigator.serviceWorker.ready.then(function(reg){
+      if(!reg||!reg.pushManager) return null;
+      return reg.pushManager.getSubscription().then(function(sub){ setState(!!sub); });
+    }).catch(function(){});
+  } else {
+    setState(false);
+  }
+})();
+</script>`
 
 function fail(msg) {
   console.error(`build-pwa: ${msg}`)
@@ -52,6 +200,14 @@ if (!html.includes('viewport-fit=cover')) {
 if (!html.includes(MARKER)) {
   if (!html.includes('</head>')) fail('_site/index.html 에 </head> 가 없습니다.')
   html = html.replace('</head>', () => `${HEAD_SNIPPET}\n</head>`)
+  changed = true
+}
+
+if (!html.includes(PUSH_UI_MARKER)) {
+  // 실제 문서 끝의 </body> 는 마지막 것(내보내기 템플릿 문자열 안에도 </body> 가 있다).
+  const bodyClose = html.lastIndexOf('</body>')
+  if (bodyClose < 0) fail('_site/index.html 에 </body> 가 없습니다.')
+  html = html.slice(0, bodyClose) + PUSH_UI_SNIPPET + '\n' + html.slice(bodyClose)
   changed = true
 }
 
